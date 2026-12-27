@@ -1,5 +1,12 @@
 ---
+import { getCollection } from 'astro:content';
 import Layout from '../layouts/Layout.astro';
+
+const recentPosts = (await getCollection('blog'))
+  .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
+  .slice(0, 3);
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 const features = [
   {
@@ -15,6 +22,13 @@ const features = [
     body: 'src/styles/global.css のカスタムプロパティを編集するだけで、全体の配色を簡単にカスタマイズできます。',
   },
 ];
+
+const formatDate = (date: Date) =>
+  date.toLocaleDateString('ja-JP', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
 ---
 
 <Layout title="Astro Simple Theme">
@@ -32,6 +46,25 @@ const features = [
         <p>{item.body}</p>
       </article>
     ))}
+  </section>
+
+  <section class="recent-posts" aria-label="最新の記事">
+    <div class="section-header">
+      <h2>最新の記事</h2>
+      <a href={`${base}/blog/`} class="all-link">すべての記事 &rarr;</a>
+    </div>
+    <ul class="post-list">
+      {recentPosts.map((post) => (
+        <li>
+          <a href={`${base}/blog/${post.id}/`} class="post-row">
+            <time datetime={post.data.pubDate.toISOString()} class="post-date">
+              {formatDate(post.data.pubDate)}
+            </time>
+            <span class="post-title">{post.data.title}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   </section>
 </Layout>
 
@@ -57,6 +90,7 @@ const features = [
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 1rem;
+    margin-bottom: 3rem;
   }
 
   .card {
@@ -76,5 +110,57 @@ const features = [
     margin: 0;
     font-size: 0.925rem;
     color: var(--text-muted);
+  }
+
+  .section-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+
+  .section-header h2 {
+    font-size: 1.25rem;
+    margin: 0;
+  }
+
+  .all-link {
+    font-size: 0.9rem;
+  }
+
+  .post-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    border-top: 1px solid var(--border);
+  }
+
+  .post-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5rem 1.25rem;
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    text-decoration: none;
+  }
+
+  .post-row:hover {
+    text-decoration: none;
+  }
+
+  .post-row:hover .post-title {
+    color: var(--accent);
+  }
+
+  .post-date {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .post-title {
+    font-weight: 500;
   }
 </style>

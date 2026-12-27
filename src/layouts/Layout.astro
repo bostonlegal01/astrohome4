@@ -11,6 +11,8 @@ const {
   title = 'Astro Simple Theme',
   description = 'ライト・ダークモード切り替え対応のシンプルなAstroテーマ',
 } = Astro.props;
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
 <!doctype html>
@@ -32,7 +34,13 @@ const {
   <body>
     <header class="site-header">
       <div class="container header-inner">
-        <a href={import.meta.env.BASE_URL} class="site-title">Astro Theme</a>
+        <div class="header-left">
+          <a href={`${base}/`} class="site-title">Astro Theme</a>
+          <nav class="site-nav" aria-label="メインナビゲーション">
+            <a href={`${base}/`}>Home</a>
+            <a href={`${base}/blog/`}>Blog</a>
+          </nav>
+        </div>
         <ThemeToggle />
       </div>
     </header>
@@ -63,6 +71,29 @@ const {
     align-items: center;
     justify-content: space-between;
     height: 3.75rem;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+  }
+
+  .site-nav {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    font-size: 0.925rem;
+  }
+
+  .site-nav a {
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .site-nav a:hover {
+    color: var(--accent);
+    text-decoration: none;
   }
 
   .site-title {
