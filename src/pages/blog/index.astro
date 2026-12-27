@@ -8,6 +8,14 @@ const posts = (await getCollection('blog')).sort(
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
+const tagCounts = new Map<string, number>();
+for (const post of posts) {
+  for (const tag of post.data.tags) {
+    tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+  }
+}
+const allTags = Array.from(tagCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ja'));
+
 const formatDate = (date: Date) =>
   date.toLocaleDateString('ja-JP', {
     year: 'numeric',
@@ -19,34 +27,195 @@ const formatDate = (date: Date) =>
 <Layout title="Blog | Astro Simple Theme" description="ブログ記事一覧">
   <header class="page-header">
     <h1>Blog</h1>
-    <p class="lead">記事一覧（全 {posts.length} 件）</p>
+    <p class="lead" id="result-count">全 {posts.length} 件</p>
   </header>
 
-  <ul class="post-list">
-    {posts.map((post) => (
-      <li class="post-card">
-        <a href={`${base}/blog/${post.id}/`} class="post-link">
-          <time datetime={post.data.pubDate.toISOString()} class="post-date">
-            {formatDate(post.data.pubDate)}
-          </time>
-          <h2 class="post-title">{post.data.title}</h2>
-          <p class="post-desc">{post.data.description}</p>
-          {post.data.tags.length > 0 && (
-            <div class="tags">
-              {post.data.tags.map((tag) => (
-                <span class="tag">{tag}</span>
-              ))}
-            </div>
-          )}
-        </a>
-      </li>
-    ))}
+  <section class="search-panel" aria-label="記事検索とタグ絞り込み">
+    <div class="search-box">
+      <svg
+        class="search-icon"
+        xmlns="http://www.w3.org/2000/svg"
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="8"></circle>
+        <path d="m21 21-4.3-4.3"></path>
+      </svg>
+      <input
+        id="search-input"
+        type="search"
+        placeholder="キーワードで検索（タイトル・本文・タグ）"
+        aria-label="キーワードで記事を検索"
+        autocomplete="off"
+      />
+    </div>
+
+    {allTags.length > 0 && (
+      <div class="tag-filter" role="group" aria-label="タグで絞り込み">
+        <button type="button" class="tag-chip active" data-tag="" aria-pressed="true">
+          すべて <span class="count">{posts.length}</span>
+        </button>
+        {allTags.map(([tag, count]) => (
+          <button type="button" class="tag-chip" data-tag={tag} aria-pressed="false">
+            {tag} <span class="count">{count}</span>
+          </button>
+        ))}
+      </div>
+    )}
+  </section>
+
+  <ul class="post-list" id="post-list">
+    {posts.map((post) => {
+      const searchText = [
+        post.data.title,
+        post.data.description,
+        post.data.tags.join(' '),
+        post.body ?? '',
+      ]
+        .join(' ')
+        .toLowerCase();
+
+      return (
+        <li
+          class="post-card"
+          data-search={searchText}
+          data-tags={JSON.stringify(post.data.tags)}
+        >
+          <a href={`${base}/blog/${post.id}/`} class="post-link">
+            <time datetime={post.data.pubDate.toISOString()} class="post-date">
+              {formatDate(post.data.pubDate)}
+            </time>
+            <h2 class="post-title">{post.data.title}</h2>
+            <p class="post-desc">{post.data.description}</p>
+            {post.data.tags.length > 0 && (
+              <div class="tags">
+                {post.data.tags.map((tag) => (
+                  <span class="tag">{tag}</span>
+                ))}
+              </div>
+            )}
+          </a>
+        </li>
+      );
+    })}
   </ul>
+
+  <div id="empty-state" class="empty-state" hidden>
+    <p>条件に一致する記事が見つかりませんでした。</p>
+    <button type="button" id="reset-filters" class="reset-btn">検索条件をクリア</button>
+  </div>
 </Layout>
+
+<script>
+  const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
+  const tagButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.tag-chip'));
+  const postItems = Array.from(document.querySelectorAll<HTMLLIElement>('#post-list .post-card'));
+  const resultCount = document.getElementById('result-count');
+  const emptyState = document.getElementById('empty-state');
+  const resetButton = document.getElementById('reset-filters');
+
+  const totalCount = postItems.length;
+  let activeTag = '';
+  let query = '';
+
+  const syncUrl = () => {
+    const params = new URLSearchParams();
+    if (query) params.set('q', query);
+    if (activeTag) params.set('tag', activeTag);
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, '', nextUrl);
+  };
+
+  const applyFilters = () => {
+    const keywords = query
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+
+    let visibleCount = 0;
+
+    for (const item of postItems) {
+      const searchText = item.dataset.search ?? '';
+      const tags: string[] = JSON.parse(item.dataset.tags ?? '[]');
+
+      const matchesTag = !activeTag || tags.includes(activeTag);
+      const matchesQuery = keywords.every((kw) => searchText.includes(kw));
+      const isVisible = matchesTag && matchesQuery;
+
+      item.hidden = !isVisible;
+      if (isVisible) visibleCount++;
+    }
+
+    for (const btn of tagButtons) {
+      const isSelected = (btn.dataset.tag ?? '') === activeTag;
+      btn.classList.toggle('active', isSelected);
+      btn.setAttribute('aria-pressed', String(isSelected));
+    }
+
+    if (resultCount) {
+      resultCount.textContent =
+        query || activeTag
+          ? `${visibleCount} 件表示（全 ${totalCount} 件中）`
+          : `全 ${totalCount} 件`;
+    }
+
+    if (emptyState) {
+      emptyState.hidden = visibleCount > 0;
+    }
+
+    syncUrl();
+  };
+
+  // URLパラメータから初期状態を復元
+  const initialParams = new URLSearchParams(window.location.search);
+  const initialQuery = initialParams.get('q') ?? '';
+  const initialTag = initialParams.get('tag') ?? '';
+
+  if (initialQuery && searchInput) {
+    query = initialQuery;
+    searchInput.value = initialQuery;
+  }
+  if (initialTag && tagButtons.some((btn) => btn.dataset.tag === initialTag)) {
+    activeTag = initialTag;
+  }
+  if (query || activeTag) {
+    applyFilters();
+  }
+
+  searchInput?.addEventListener('input', () => {
+    query = searchInput.value;
+    applyFilters();
+  });
+
+  for (const btn of tagButtons) {
+    btn.addEventListener('click', () => {
+      const nextTag = btn.dataset.tag ?? '';
+      activeTag = activeTag === nextTag ? '' : nextTag;
+      applyFilters();
+    });
+  }
+
+  resetButton?.addEventListener('click', () => {
+    query = '';
+    activeTag = '';
+    if (searchInput) searchInput.value = '';
+    applyFilters();
+    searchInput?.focus();
+  });
+</script>
 
 <style>
   .page-header {
-    margin-bottom: 2rem;
+    margin-bottom: 1.5rem;
   }
 
   h1 {
@@ -58,6 +227,84 @@ const formatDate = (date: Date) =>
   .lead {
     margin: 0;
     color: var(--text-muted);
+  }
+
+  .search-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    margin-bottom: 1.75rem;
+  }
+
+  .search-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .search-icon {
+    position: absolute;
+    left: 0.9rem;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+
+  #search-input {
+    width: 100%;
+    padding: 0.65rem 0.9rem 0.65rem 2.5rem;
+    border-radius: 0.6rem;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    color: var(--text);
+    font-size: 0.95rem;
+    font-family: inherit;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  #search-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  #search-input:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+
+  .tag-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem 0.75rem;
+    border-radius: 9999px;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    color: var(--text-muted);
+    font-size: 0.825rem;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  }
+
+  .tag-chip:hover {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  .tag-chip.active {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+  }
+
+  .tag-chip .count {
+    font-size: 0.75rem;
+    opacity: 0.8;
   }
 
   .post-list {
@@ -75,6 +322,10 @@ const formatDate = (date: Date) =>
     border-radius: 0.75rem;
     box-shadow: var(--shadow);
     transition: border-color 0.2s ease;
+  }
+
+  .post-card[hidden] {
+    display: none;
   }
 
   .post-card:hover {
@@ -130,5 +381,33 @@ const formatDate = (date: Date) =>
     border: 1px solid var(--border);
     background-color: var(--bg);
     color: var(--text-muted);
+  }
+
+  .empty-state {
+    text-align: center;
+    padding: 2.5rem 1rem;
+    border: 1px dashed var(--border);
+    border-radius: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .empty-state p {
+    margin: 0 0 1rem;
+  }
+
+  .reset-btn {
+    padding: 0.45rem 1rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border);
+    background-color: var(--surface);
+    color: var(--text);
+    font-size: 0.875rem;
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  .reset-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 </style>

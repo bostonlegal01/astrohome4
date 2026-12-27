@@ -32,7 +32,9 @@ const formattedDate = post.data.pubDate.toLocaleDateString('ja-JP', {
       {post.data.tags.length > 0 && (
         <div class="tags">
           {post.data.tags.map((tag) => (
-            <span class="tag">{tag}</span>
+            <a href={`${base}/blog/?tag=${encodeURIComponent(tag)}`} class="tag">
+              {tag}
+            </a>
           ))}
         </div>
       )}
@@ -89,6 +91,14 @@ const formattedDate = post.data.pubDate.toLocaleDateString('ja-JP', {
     border: 1px solid var(--border);
     background-color: var(--surface);
     color: var(--text-muted);
+    text-decoration: none;
+    transition: border-color 0.2s ease, color 0.2s ease;
+  }
+
+  .tag:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    text-decoration: none;
   }
 
   .prose :global(h2) {
